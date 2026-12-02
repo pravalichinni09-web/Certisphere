@@ -24,9 +24,36 @@ export interface CertificatePdfData {
 const buildVerificationUrl = (cert: { certificateNumber: string; clientId: string }): string =>
   `${(typeof window !== 'undefined' && /^https?:/.test(window.location.origin)) ? window.location.origin : 'https://certisphere.vercel.app'}/verify/${encodeURIComponent(cert.certificateNumber)}`;
 
-/* The QMICS logo, fetched once (public/images/qmics-logo.png). */
+/* Logos, fetched once: QMICS (public/images/qmics-logo.png) and ASCB (public/images/ascb-logo.jpg). */
 let logoDataUrl: string | null = null;
+let ascbDataUrl: string | null = null;
+const fetchDataUrl = async (path: string): Promise<string | null> => {
+  try {
+    const res = await fetch(path);
+    const type = res.headers.get('content-type') || '';
+    if (!res.ok || !type.startsWith('image/')) return null;
+    const blob = await res.blob();
+    return await new Promise<string>((resolve, reject) => {
+      const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(blob);
+    });
+  } catch { return null; }
+};
+export const getAscbLogo = (): string | null => ascbDataUrl;
+/** ASCB accreditation mark (left box) — falls back to the text box when the image is missing. */
+export const drawAscbMark = (doc: jsPDF): void => {
+  if (ascbDataUrl) {
+    doc.addImage(ascbDataUrl, 'JPEG', 24.4, 18, 16.2, 25);
+    return;
+  }
+  doc.setDrawColor(150);
+  doc.rect(20, 18, 25, 25);
+  doc.setFontSize(8);
+  doc.setTextColor(100);
+  doc.text('ASCB', 32.5, 30, { align: 'center' });
+  doc.text('Accreditation', 32.5, 34, { align: 'center' });
+};
 const loadLogo = async (): Promise<void> => {
+  if (!ascbDataUrl) ascbDataUrl = await fetchDataUrl('/images/ascb-logo.jpg');
   if (logoDataUrl) return;
   try {
     const res = await fetch('/images/qmics-logo.png');
@@ -57,13 +84,8 @@ export const certificatePdf = (data: CertificatePdfData): jsPDF => {
   doc.rect(12, 12, 186, 273); 
 
   // --- Logos Section ---
-  // ASCB Logo Placeholder (Left)
-  doc.setDrawColor(150);
-  doc.rect(20, 18, 25, 25);
-  doc.setFontSize(8);
-  doc.setTextColor(100);
-  doc.text("ASCB", 32.5, 30, { align: "center" });
-  doc.text("Accreditation", 32.5, 34, { align: "center" });
+  // ASCB accreditation mark (left)
+  drawAscbMark(doc);
 
   // QMICS logo (right) — loaded ahead of time by loadLogo()
   if (logoDataUrl) {

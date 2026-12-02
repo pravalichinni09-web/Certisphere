@@ -5,7 +5,7 @@ import { Send, FileText, CheckCircle, Plus, Eye, Edit, X, Download, Upload, Save
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
 import { qrModules } from '../../utils/qrcode';
-import { preloadCertificateLogo, getCertificateLogo, certificateFileName } from '../../lib/certificatePdf';
+import { preloadCertificateLogo, getCertificateLogo, certificateFileName, drawAscbMark } from '../../lib/certificatePdf';
 void preloadCertificateLogo();
 
 import '../../styles/AuditorCoordinator.css';
@@ -393,13 +393,8 @@ const CertificateDelivery: React.FC = () => {
     doc.rect(12, 12, 186, 273); 
 
     // --- Logos Section ---
-    // ASCB Logo Placeholder (Left)
-    doc.setDrawColor(150);
-    doc.rect(20, 18, 25, 25);
-    doc.setFontSize(8);
-    doc.setTextColor(100);
-    doc.text("ASCB", 32.5, 30, { align: "center" });
-    doc.text("Accreditation", 32.5, 34, { align: "center" });
+    // ASCB accreditation mark (left)
+    drawAscbMark(doc);
 
     // QMICS Logo (Right) — preloaded on page open
     const logo = getCertificateLogo();
