@@ -9,6 +9,12 @@
  *   POST { action: 'update', id, role?, clientId?, fullName?, active? }   (Management)
  *   POST { action: 'reset-password', id }                                 (Management)
  *   POST { action: 'demo-login', id, show, password? }                    (Management)
+ *   POST { action: 'my-companies' }               client login: the companies linked to it
+ *   POST { action: 'switch-client', clientId }    client login: work on another linked company
+ *
+ * One email for several companies: creating a client login with an email that
+ * already belongs to a client login links the new company to that same login
+ * (profiles.client_ids). The person then switches company after signing in.
  *        show=true  → sets the account's password and lists it on the sign-in page
  *        show=false → removes it from the sign-in page
  */
@@ -16,6 +22,12 @@ import {
   adminClient, callerProfile, readBody, send, tempPassword, isEmail,
   ALL_ROLES, CLIENT_ROLES,
 } from './_lib/supabaseAdmin.js';
+
+/** All companies linked to a client login (its current one first). */
+const companyIds = (p) => {
+  const ids = [p?.client_id, ...(Array.isArray(p?.client_ids) ? p.client_ids : [])].map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  return [...new Set(ids)];
+};
 
 export default async function handler(req, res) {
   const admin = adminClient();
@@ -46,6 +58,19 @@ export default async function handler(req, res) {
     }
     if (CLIENT_ROLES.includes(role) && !Number.isFinite(clientId)) return send(res, 400, { error: 'Client logins must be linked to a client.' });
 
+    // Same email already a client login → link this company to it (one email, many companies)
+    if (CLIENT_ROLES.includes(role)) {
+      const { data: existing } = await admin.from('profiles').select('*').ilike('email', email).maybeSingle();
+      if (existing) {
+        if (!CLIENT_ROLES.includes(existing.role)) return send(res, 409, { error: `${email} is a staff login and cannot be used for a client.` });
+        const ids = companyIds(existing);
+        if (!ids.includes(clientId)) ids.push(clientId);
+        const { error: lErr } = await admin.from('profiles').update({ client_ids: ids, active: true, updated_at: new Date().toISOString() }).eq('id', existing.id);
+        if (lErr) return send(res, 400, { error: /client_ids/.test(lErr.message || '') ? 'One email for several companies is not switched on yet: run supabase/multi_company_logins.sql in Supabase first.' : lErr.message });
+        return send(res, 200, { id: existing.id, email, linked: true, companies: ids.length });
+      }
+    }
+
     const password = body.password && String(body.password).length >= 8 ? String(body.password) : tempPassword();
     const { data: created, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
     if (error || !created?.user) {
@@ -63,6 +88,23 @@ export default async function handler(req, res) {
     return send(res, 200, { id: created.user.id, email, password });
   }
 
+  // ---- a client login with several companies ----
+  if (body.action === 'my-companies' || body.action === 'switch-client') {
+    if (!CLIENT_ROLES.includes(me.role)) return send(res, 403, { error: 'Only client logins have companies.' });
+    const { data: prof } = await admin.from('profiles').select('*').eq('id', me.id).maybeSingle();
+    const ids = companyIds(prof || me);
+    if (body.action === 'switch-client') {
+      const target = Number(body.clientId);
+      if (!ids.includes(target)) return send(res, 403, { error: 'This company is not linked to your login.' });
+      const { error } = await admin.from('profiles').update({ client_id: target, updated_at: new Date().toISOString() }).eq('id', me.id);
+      if (error) return send(res, 400, { error: error.message });
+      return send(res, 200, { clientId: target });
+    }
+    const { data: regs } = await admin.from('app_data').select('row_key,data').eq('store', 'cms_client_registrations');
+    const name = (id) => (regs || []).find((r) => Number(r.row_key) === id || Number(r.data?.id) === id)?.data?.organizationName || `Client #${id}`;
+    return send(res, 200, { active: (prof || me).client_id, companies: ids.map((id) => ({ id, name: name(id) })) });
+  }
+
   if (me.role !== 'Management') return send(res, 403, { error: 'Only Management can change accounts.' });
 
   if (body.action === 'update') {
@@ -74,6 +116,16 @@ export default async function handler(req, res) {
     }
     if (body.clientId !== undefined) patch.client_id = body.clientId === null || body.clientId === '' ? null : Number(body.clientId);
     if (body.active !== undefined) patch.active = !!body.active;
+    if (body.removeClientId !== undefined) {
+      // unlink one company from a login that has several
+      const { data: cur } = await admin.from('profiles').select('*').eq('id', body.id).maybeSingle();
+      if (!cur) return send(res, 404, { error: 'Account not found.' });
+      const rm = Number(body.removeClientId);
+      const ids = companyIds(cur).filter((x) => x !== rm);
+      if (!ids.length) return send(res, 400, { error: 'A client login needs at least one company. Disable the login instead.' });
+      patch.client_ids = ids;
+      if (Number(cur.client_id) === rm) patch.client_id = ids[0];
+    }
     if (body.id === me.id && (patch.active === false || (patch.role && patch.role !== 'Management'))) {
       return send(res, 400, { error: 'You cannot disable your own account or remove your own Management role.' });
     }

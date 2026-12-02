@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { isAIOn, setAIOn } from '../lib/aiSwitch';
+import CompanySwitcher from './CompanySwitcher';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
@@ -382,6 +383,8 @@ const Sidebar: React.FC<SidebarProps> = ({ role, onLogout }) => {
               <span className="cs-sidebar-accred">{globalConfig.accreditationBody}</span>
             </div>
           </div>
+
+          <CompanySwitcher role={role} />
 
           {/* Profile card removed — the profile is under Configuration → My Profile */}
 

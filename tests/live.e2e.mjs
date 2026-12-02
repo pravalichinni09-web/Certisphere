@@ -229,6 +229,34 @@ const run = async () => {
   check('E6', 'An Auditee cannot give themselves another role', selfPromote === 403, `HTTP ${selfPromote}`);
   await signOut();
 
+  section('One email for several companies');
+  await signIn('admin@qmics.test', 'Admin@12345');
+  await page.goto(`${APP}/management/users`, { waitUntil: 'networkidle' }); await wait(1200);
+  await createUser('ravi@sunrise.test', 'Ravi Teja', 'Auditee', 'Lotus Agro Foods');
+  const linkMsg = await page.locator('body').innerText();
+  const pr = (await dump()).profiles.find((p) => p.email === 'ravi@sunrise.test');
+  const usersCell = await page.locator('[data-testid="user-companies-ravi@sunrise.test"]').innerText().catch(() => '');
+  check('M1', 'Creating a client login with an email that already has one links the new company to the same login',
+    /added to that same login \(2 companies\)/.test(linkMsg) && [c1.client_id, c2.client_id].every((id) => (pr?.client_ids || []).map(Number).includes(Number(id))) && pr.client_id === c1.client_id && /Sunrise/.test(usersCell) && /Lotus/.test(usersCell),
+    JSON.stringify({ ids: pr?.client_ids, cell: usersCell.replace(/\s+/g, ' ') }));
+  await createUser('cora@qmics.test', 'Cora', 'Auditee', 'Lotus Agro Foods');
+  check('M2', 'A staff email cannot be used as a client login', /staff login/.test(await page.locator('body').innerText()));
+  await signOut();
+  await signIn('ravi@sunrise.test', 'Sunrise@123');
+  const sw = page.locator('[data-testid=company-switcher]');
+  await sw.waitFor({ timeout: 5000 }).catch(() => {});
+  const swOpts = await sw.locator('option').allInnerTexts().catch(() => []);
+  check('M3', 'After sign-in the client picks the company (switcher with both companies)', swOpts.length === 2 && swOpts.includes('Sunrise Textiles Pvt Ltd') && swOpts.includes('Lotus Agro Foods'), swOpts.join(' | '));
+  await Promise.all([page.waitForEvent('load', { timeout: 10000 }).catch(() => {}), sw.selectOption({ label: 'Lotus Agro Foods' })]);
+  await page.waitForLoadState('networkidle'); await wait(2000);
+  const regs2 = ((await localStore('cms_client_registrations')) || []).map((r) => r.organizationName);
+  check('M4', 'Switching shows only the chosen company\'s data', regs2.length === 1 && regs2[0] === 'Lotus Agro Foods', regs2.join(', '));
+  const tok2 = await accessToken();
+  const badSwitch = await page.evaluate(async ([t]) => (await fetch('/api/users', { method: 'POST', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json' }, body: JSON.stringify({ action: 'switch-client', clientId: 999999 }) })).status, [tok2]);
+  check('M5', 'A client cannot switch to a company not linked to its login', badSwitch === 403, `HTTP ${badSwitch}`);
+  await page.evaluate(async ([t, id]) => fetch('/api/users', { method: 'POST', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json' }, body: JSON.stringify({ action: 'switch-client', clientId: id }) }), [tok2, c1.client_id]);
+  await signOut();
+
   section('Visitors and disabled accounts');
   const anonRead = await page.evaluate(async ([sb, key]) => (await (await fetch(`${sb}/rest/v1/app_data?select=*`, { headers: { apikey: key, authorization: `Bearer ${key}` } })).json()).length, [SB, ANON_KEY]);
   check('F1', 'A signed-out visitor cannot read any data', anonRead === 0);

@@ -644,7 +644,9 @@ const ClientEnquiry: React.FC = () => {
       alert(
         `${row.company} is now registered (workflow stage: Registration Submitted).\n\n` +
         `Next: Management assigns a coordinator in Client Onboarding.\n\n` +
-        (r.ok
+        (r.ok && r.data.linked
+          ? `${r.data.email} already has an Auditee login, so ${row.company} was added to it (${r.data.companies} companies). Same password; the client picks the company after signing in.`
+          : r.ok
           ? `Auditee login to share with the client:\nEmail: ${r.data.email}\nPassword: ${r.data.password}`
           : `The login could not be created: ${r.data?.error || 'unknown error'}\nManagement can create it in Users & Access.`)
       );

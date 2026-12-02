@@ -12,7 +12,7 @@ import { isLiveMode, apiFetch } from '../../lib/liveAuth';
 
 interface Account {
   id: string; email: string; full_name: string; role: string;
-  client_id: number | null; active: boolean; created_at: string;
+  client_id: number | null; client_ids?: number[] | null; active: boolean; created_at: string;
 }
 const ROLES = ['Management', 'Audit Coordinator', 'Lead Auditor', 'Auditor', 'Auditee', 'Client Coordinator'];
 const CLIENT_ROLES = ['Auditee', 'Client Coordinator'];
@@ -76,6 +76,12 @@ const UsersAccess: React.FC = () => {
       clientId: needsClient ? Number(form.clientId) : null,
     });
     if (!r.ok) { setMsg({ ok: false, text: r.data?.error || 'Could not create the account.' }); return; }
+    if (r.data.linked) {
+      setMsg({ ok: true, text: `${r.data.email} already has a login, so ${clientName(Number(form.clientId))} was added to that same login (${r.data.companies} companies). Same password; after signing in they choose the company at the top of the menu.` });
+      setForm({ email: '', fullName: '', role: form.role, clientId: '' });
+      void load();
+      return;
+    }
     setIssued({ email: r.data.email, password: r.data.password });
     setMsg({ ok: true, text: `Account created for ${r.data.email}. Give them the password below; they can change it with "Forgot your password?".` });
     setForm({ email: '', fullName: '', role: form.role, clientId: '' });
@@ -245,7 +251,11 @@ const UsersAccess: React.FC = () => {
                         {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
                       </select>
                     </td>
-                    <td style={{ padding: '10px 12px' }}>{clientName(u.client_id)}</td>
+                    <td style={{ padding: '10px 12px' }} data-testid={`user-companies-${u.email}`}>{(() => {
+                      const ids = [...new Set([u.client_id, ...(u.client_ids || [])].filter((x): x is number => x !== null && x !== undefined).map(Number))];
+                      if (ids.length < 2) return clientName(u.client_id);
+                      return <>{ids.map((id) => <div key={id}>{clientName(id)}{id === u.client_id ? <span style={{ color: '#64748b', fontSize: 11 }}> (current)</span> : null}</div>)}</>;
+                    })()}</td>
                     <td style={{ padding: '10px 12px' }}>
                       <span style={{ fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: u.active ? '#dcfce7' : '#fee2e2', color: u.active ? '#166534' : '#991b1b' }}>{u.active ? 'Active' : 'Disabled'}</span>
                     </td>
