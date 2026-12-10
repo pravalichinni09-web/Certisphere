@@ -320,7 +320,7 @@ const run = async () => {
 
   await login('Client Coordinator'); await open('Certifications View');
   const cc = await panel('Issued certificates').innerText().catch(() => '');
-  check('S18', 'Client Coordinator sees the issued certificate', cc.includes(CLIENT) && /Certificate CS-\d{4}-\d+/.test(cc), (cc.match(/Certificate CS-[\d-]+/) || [''])[0]);
+  check('S18', 'Client Coordinator sees the issued certificate', cc.includes(CLIENT) && /Certificate QMICS\/[A-Za-z]+\/A\/\d{4}/.test(cc), (cc.match(/Certificate QMICS\/[\w/]+/) || [''])[0]);
 
   check('H1', 'Every action is recorded in the client history', (await history()) >= 20, `${await history()} history entries`);
 

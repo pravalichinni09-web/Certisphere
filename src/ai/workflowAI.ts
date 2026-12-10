@@ -16,6 +16,7 @@
  * When Claude is configured, components can pass `claudePrompt(...)` to
  * Claude for a richer explanation — the built-in result is always shown first.
  */
+import { makeCertificateNumber } from '../utils/certificateNumber';
 import { readWorkflows, STAGE_ORDER, type WorkflowRecord } from '../utils/auditWorkflow';
 
 /* ------------------------------- data -------------------------------- */
@@ -320,7 +321,7 @@ export const stepSuggestion = (step: string, w: WorkflowRecord): Suggestion | nu
       const scope = w.requirements?.scope || '[activities / products / sites]';
       const std = c.standard || w.requirements?.standards?.join(', ') || 'the standard';
       const issue = new Date().toISOString();
-      const num = `CS-${new Date().getFullYear()}-${String(c.id).padStart(4, '0')}`;
+      const num = makeCertificateNumber(c.id, w.requirements?.standards?.[0] || c.standard);
       return {
         tone: 'info',
         headline: `Draft certificate for **${c.name}** — ${std}.`,

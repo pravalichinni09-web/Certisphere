@@ -3,6 +3,7 @@
  * Same design as Certificate Delivery; used for clients certified through
  * the workflow (Certifications View, Certificate Delivery, Management, tracker).
  */
+import { verifyKey } from '../utils/certificateNumber';
 import jsPDF from 'jspdf';
 import { showPdf } from './pdfViewer';
 import { qrModules } from '../utils/qrcode';
@@ -22,7 +23,7 @@ export interface CertificatePdfData {
 }
 
 const buildVerificationUrl = (cert: { certificateNumber: string; clientId: string }): string =>
-  `${(typeof window !== 'undefined' && /^https?:/.test(window.location.origin)) ? window.location.origin : 'https://certisphere.vercel.app'}/verify/${encodeURIComponent(cert.certificateNumber)}`;
+  `${(typeof window !== 'undefined' && /^https?:/.test(window.location.origin)) ? window.location.origin : 'https://certisphere.vercel.app'}/verify/${encodeURIComponent(verifyKey(cert.certificateNumber))}`;
 
 /* Logos, fetched once: QMICS (public/images/qmics-logo.png) and ASCB (public/images/ascb-logo.jpg). */
 let logoDataUrl: string | null = null;

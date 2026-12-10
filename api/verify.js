@@ -11,18 +11,20 @@ const addDays = (iso, n) => new Date(new Date(iso).getTime() + n * DAY).toISOStr
 export default async function handler(req, res) {
   const q = (req.query && Object.keys(req.query).length) ? req.query : Object.fromEntries(new URL(req.url, 'http://x').searchParams);
   const n = String(q.n || '').trim();
-  if (!/^[A-Za-z0-9-]{3,40}$/.test(n)) return send(res, 400, { error: 'Enter a certificate number.' });
+  if (!/^[A-Za-z0-9/-]{3,40}$/.test(n)) return send(res, 400, { error: 'Enter a certificate number.' });
+  // QMICS/ISMS/A/0028 is printed with "/"; the QR link uses "-" (QMICS-ISMS-A-0028). Both match.
+  const key = (v) => String(v || '').toLowerCase().replace(/\//g, '-');
   const admin = adminClient();
   if (!admin) return send(res, 503, { error: 'Verification is not available right now.' });
 
   const { data: flags, error } = await admin.from('app_data').select('row_key,data').eq('store', 'cms_workflow_flags_v1');
   if (error) return send(res, 500, { error: 'Verification is not available right now.' });
-  const hit = (flags || []).find((r) => String(r.data?.certificateNumber || '').toLowerCase() === n.toLowerCase());
+  const hit = (flags || []).find((r) => key(r.data?.certificateNumber) === key(n));
   if (!hit) {
     // Certificates issued from Certificate Delivery (Issue Certificate) are kept in their own lists
     const { data: issuedRows } = await admin.from('app_data').select('data')
       .in('store', ['cms_certificate_delivery_v1', 'cms_certificate_delivery_surv_v1']);
-    const c = (issuedRows || []).map((r) => r.data).find((d) => String(d?.certificateNumber || '').toLowerCase() === n.toLowerCase());
+    const c = (issuedRows || []).map((r) => r.data).find((d) => key(d?.certificateNumber) === key(n));
     if (!c) return send(res, 404, { valid: false, certificateNumber: n, error: 'No certificate with this number was issued by QMICS.' });
     const { data: regRows2 } = await admin.from('app_data').select('data').eq('store', 'cms_client_registrations').eq('row_key', String(c.clientId));
     const reg2 = regRows2?.[0]?.data || {};

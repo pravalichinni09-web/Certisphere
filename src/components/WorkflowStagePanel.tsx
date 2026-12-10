@@ -40,7 +40,8 @@ import {
   WorkflowFlags,
 } from '../services/workflowHandoff';
 import { AISuggestionBox, CaQualityBadge } from './AIAssist';
-import { stepSuggestion, draftCorrectiveAction, candidateNames, certificateDataFor } from '../ai/workflowAI';
+import { stepSuggestion, draftCorrectiveAction, candidateNames, certificateDataFor, registrationOf } from '../ai/workflowAI';
+import { makeCertificateNumber } from '../utils/certificateNumber';
 import { viewCertificatePdf, downloadCertificatePdf } from '../lib/certificatePdf';
 import ClientApplicationBox from './ClientApplicationBox';
 
@@ -264,7 +265,7 @@ const STEPS: Record<WorkflowStepKey, StepConfig> = {
     actions: [{
       id: 'generate', label: 'Generate certificate', tone: 'primary',
       run: (w) => {
-        const no = `CS-${new Date().getFullYear()}-${String(w.clientId).padStart(4, '0')}`;
+        const no = makeCertificateNumber(w.clientId, w.requirements?.standards?.[0] || registrationOf(w.clientId)?.standard);
         setWorkflowFlags(w.clientId, { certificateNumber: no, certificateGeneratedAt: new Date().toISOString() });
         noteWorkflow(w.clientId, 'Audit Coordinator', `Certificate ${no} generated; sent to Management for approval.`);
       },

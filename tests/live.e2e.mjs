@@ -404,6 +404,17 @@ const run = async () => {
   const v3 = await page.locator('body').innerText();
   check('Q3', 'Certificates issued from Certificate Delivery verify too', /Valid certificate/.test(v3) && v3.includes('Verify Test Ltd') && v3.includes('ISO 27001:2022'), v3.replace(/\s+/g, ' ').slice(60, 200));
 
+  const vid2 = 978;
+  await fetch(`${SB}/rest/v1/app_data?on_conflict=store,row_key`, { method: 'POST', headers: svc, body: JSON.stringify([
+    { store: 'cms_client_registrations', row_key: String(vid2), kind: 'array', pos: 91, client_id: vid2, data: { id: vid2, organizationName: 'Scheme Number Ltd', standard: 'ISO 27001:2022' } },
+    { store: 'cms_audit_workflow', row_key: String(vid2), kind: 'array', pos: 91, client_id: vid2, data: { clientId: vid2, currentStage: 'Certification released', requirements: { scope: 'Software services', standards: ['ISO 27001:2022'] }, history: [{ stage: 'Certification released', at: new Date().toISOString(), by: 'Management' }] } },
+    { store: 'cms_workflow_flags_v1', row_key: String(vid2), kind: 'map', pos: 0, client_id: vid2, data: { certificateNumber: 'QMICS/ISMS/A/0978', certificateGeneratedAt: new Date().toISOString() } },
+  ]) });
+  await page.goto(`${APP}/verify/QMICS-ISMS-A-0978`, { waitUntil: 'networkidle' }); await wait(1200);
+  const v4 = await page.locator('body').innerText();
+  const gen = await page.evaluate(async () => { const m = await import('/src/utils/certificateNumber.ts'); return [m.makeCertificateNumber(28, 'ISO 27001:2022'), m.makeCertificateNumber(5, 'ISO 9001:2015'), m.makeCertificateNumber(33, 'CMMI'), m.verifyKey('QMICS/ISMS/A/0028')]; });
+  check('Q4', 'New numbers by scheme (QMICS/ISMS/A/0028); the QR link form QMICS-ISMS-A-0978 verifies', /Valid certificate/.test(v4) && v4.includes('QMICS/ISMS/A/0978') && gen.join('|') === 'QMICS/ISMS/A/0028|QMICS/QMS/A/0005|QMICS/CMMI/A/0033|QMICS-ISMS-A-0028', gen.join('|'));
+
   check('Z1', 'No JavaScript errors', pageErrors.length === 0, pageErrors.slice(0, 2).join(' | '));
   await browser.close();
 };

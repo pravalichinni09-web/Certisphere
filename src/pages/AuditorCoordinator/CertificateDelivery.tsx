@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { verifyKey } from '../../utils/certificateNumber';
 import WorkflowStagePanel from '../../components/WorkflowStagePanel';
 import { sendCertificateIssued } from '../../services/emailService';
 import { Send, FileText, CheckCircle, Plus, Eye, Edit, X, Download, Upload, Save, CheckSquare, Layers, MessageCircle, Mail, Bell, CalendarClock } from 'lucide-react';
@@ -83,7 +84,7 @@ const daysUntil = (dateStr?: string): number | null => {
 
 const buildVerificationUrl = (cert: { certificateNumber: string; clientId: string }): string => {
   // Public-facing URL the QR will encode
-  return `${(typeof window !== 'undefined' && /^https?:/.test(window.location.origin)) ? window.location.origin : 'https://certisphere.vercel.app'}/verify/${encodeURIComponent(cert.certificateNumber)}`;
+  return `${(typeof window !== 'undefined' && /^https?:/.test(window.location.origin)) ? window.location.origin : 'https://certisphere.vercel.app'}/verify/${encodeURIComponent(verifyKey(cert.certificateNumber))}`;
 };
 
 // --- INTERFACES ---
