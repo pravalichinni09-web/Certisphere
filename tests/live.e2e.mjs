@@ -325,11 +325,20 @@ const run = async () => {
   check('F5a0', 'Client Registration offers CMMI, HACCP and GDP (approved by sir)', ['CMMI', 'HACCP', 'GDP', 'ISO 22000:2018'].every((x) => stdOpts.split('|').includes(x)), stdOpts);
   await page.locator('.standard-picker-option').first().click();
   await page.locator('button.submit-btn').click(); await wait(1500);
+  const sendDlg = page.locator('[role=dialog][aria-label="Send application form"]');
+  const autoOpened = await sendDlg.isVisible().catch(() => false);
+  const dlgTo = autoOpened ? await sendDlg.locator('input[type=email]').first().inputValue().catch(() => '') : '';
+  await sendDlg.getByRole('button', { name: 'Cancel' }).click().catch(() => {}); await wait(300);
   const note = await page.locator('body').innerText();
   const csReg = (await rowsOf('cms_client_registrations')).map((r) => r.data).find((r) => r.organizationName === 'Connect Solutions');
   const csWf = csReg && (await rowsOf('cms_audit_workflow')).map((r) => r.data).find((w) => Number(w.clientId) === Number(csReg.id));
   check('F5a', 'Manual Client Registration starts the workflow (stage 2/14) and no longer claims an email was sent',
     !!csWf && csWf.currentStage === 'Registration Submitted' && /workflow stage 2\/14/.test(note) && !/Email sent to/.test(note), csWf?.currentStage || 'no workflow');
+  const rowBtn = page.locator(`[data-testid=reg-send-app-${csReg?.id}]`);
+  await rowBtn.click().catch(() => {}); await wait(400);
+  const reopened = await sendDlg.isVisible().catch(() => false);
+  await sendDlg.getByRole('button', { name: 'Cancel' }).click().catch(() => {});
+  check('F5a1', 'Client Registration: after saving, the application email opens for the new client; each row has a Send form button', autoOpened && dlgTo === 'rk@qmics.test' && reopened, JSON.stringify({ autoOpened, dlgTo, reopened }));
   await signOut();
   await signIn('admin@qmics.test', 'Admin@12345');
   await page.goto(`${APP}/management/client-onboarding`, { waitUntil: 'networkidle' }); await wait(1200);

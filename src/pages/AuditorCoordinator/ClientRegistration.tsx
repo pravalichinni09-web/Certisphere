@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { loadProfile } from './Profile';
-import { Plus, Eye, Edit2, Download, Trash2, CheckCircle, Upload, Mail, Search, ImageIcon, AlertTriangle, Sparkles, X } from 'lucide-react';
+import { Plus, Eye, Edit2, Download, Trash2, CheckCircle, Upload, Mail, Search, ImageIcon, AlertTriangle, Sparkles, X, Send } from 'lucide-react';
 import StandardPicker from '../../components/StandardPicker';
 import { ensureCredentialsForClients } from './utils/clientCredentials';
 import { validateGstin, validateCin, validatePan, validateEmail, validatePhone } from '../../utils/validators';
@@ -13,6 +13,8 @@ import { getDispatches, onCmsChange } from '../../ai/liveData';
 import '../../styles/AuditorCoordinator/ClientRegistration.css';
 import { isLiveMode } from '../../lib/liveAuth';
 import { ensureWorkflow } from '../../utils/auditWorkflow';
+import SendApplicationDialog from '../../components/SendApplicationDialog';
+import { setClientApplication } from '../../ai/workflowAI';
 
 interface ClientData {
   id: number;
@@ -113,6 +115,7 @@ const ClientRegistration: React.FC = () => {
   const [notification, setNotification] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [logoError, setLogoError] = useState<string | null>(null);
+  const [sendFor, setSendFor] = useState<ClientData | null>(null); // client whose application form is being emailed
   const [previewDoc, setPreviewDoc] = useState<{ title: string; html: string; fileName: string } | null>(null);
 
   const [formData, setFormData] = useState({
@@ -546,6 +549,8 @@ const ClientRegistration: React.FC = () => {
       ensureWorkflow(nextId, 'Audit Coordinator');
       try { window.dispatchEvent(new CustomEvent('cms-workflow-handoff')); } catch { /* ignore */ }
       setNotification(`Client ${clientCode} registered (workflow stage 2/14 · Registration Submitted). Next: Management assigns a coordinator in Client Onboarding.`);
+      // straight on to emailing the application form (Cancel to send it later)
+      if (newItem.email) setSendFor(newItem);
     }
     resetForm();
   };
@@ -605,6 +610,19 @@ const ClientRegistration: React.FC = () => {
       </div>
       {/* AI: registration validation & duplicate detection */}
       <RegistrationValidationPanel clients={clients} />
+
+      {sendFor && (
+        <SendApplicationDialog
+          input={{ to: sendFor.email || '', contactName: sendFor.contactPerson || '', company: sendFor.organizationName || `Client #${sendFor.id}`, standards: sendFor.standard ? [sendFor.standard] : [] }}
+          onClose={() => setSendFor(null)}
+          onSent={(r) => {
+            if (r.file) setClientApplication(Number(sendFor.id), 'sent', r.file, { at: r.sentAt, via: r.via });
+            setSendFor(null);
+            loadClients();   // pick up the recorded form so later saves keep it
+            setNotification(`Application form ${r.via === 'emailjs' ? 'emailed' : 'opened in your mail app'} for ${sendFor.organizationName}.`);
+          }}
+        />
+      )}
 
       {previewDoc && (
         <div
@@ -971,7 +989,13 @@ const ClientRegistration: React.FC = () => {
                       {client.agreement && <span style={{ display: 'block', fontSize: '10px', color: '#64748b', marginTop: '2px' }}>📋 {client.agreement}</span>}
                     </td>
                     <td>
-                      <div style={{ display: 'flex', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <button type="button" data-testid={`reg-send-app-${client.id}`}
+                          title={(client as any).applicationSentAt ? `Application form emailed ${new Date((client as any).applicationSentAt).toLocaleDateString()} — click to send again` : 'Email the application form to this client'}
+                          onClick={() => setSendFor(client)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap', fontSize: 12, fontWeight: 700, padding: '4px 9px', borderRadius: 7, border: '1px solid #2563eb', background: (client as any).applicationSentAt ? '#fff' : '#eff6ff', color: '#1d4ed8', cursor: 'pointer' }}>
+                          <Send size={13} /> {(client as any).applicationSentAt ? 'Form sent · again' : 'Send form'}
+                        </button>
                         <button className="link-btn" title="View Application Details" onClick={() => handleView(client)}><Eye size={16} /></button>
                         <button className="link-btn" title="Edit" onClick={() => handleEdit(client)}><Edit2 size={16} /></button>
                         <button className="link-btn" title="Download Word Contract" onClick={() => handleDownload(client)}><Download size={16} /></button>
